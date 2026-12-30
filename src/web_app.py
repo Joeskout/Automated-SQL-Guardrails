@@ -3,6 +3,8 @@ import random
 import re
 import sys
 from pathlib import Path
+import sqlite3
+from sqlalchemy.exc import SQLAlchemyError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -180,7 +182,10 @@ if st.button("Run Analysis", type="primary", disabled=not question.strip()):
                 out_dir=out_dir,
             )
         except Exception as exc:
-            st.error(f"Analysis failed: {exc}")
+            friendly_msg, raw_msg = format_query_error(exc)
+            st.error(friendly_msg)
+            with st.expander("Technical details"):
+                st.code(raw_msg, language="text")
             st.stop()
 
     st.subheader("Executive Summary")
@@ -215,10 +220,6 @@ if st.button("Run Analysis", type="primary", disabled=not question.strip()):
         file_name=Path(report_path).name,
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
-
-
-import sqlite3
-from sqlalchemy.exc import SQLAlchemyError
 
 
 def format_query_error(exc: Exception) -> tuple[str, str]:

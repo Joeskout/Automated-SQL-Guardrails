@@ -1,4 +1,5 @@
 import re
+import os
 from pathlib import Path
 
 import pandas as pd
@@ -26,13 +27,55 @@ def sanitize_columns(columns: list[object]) -> list[str]:
     return result
 
 
+def _read_csv_with_encoding_fallback(source) -> tuple[pd.DataFrame, str]:
+    if hasattr(source, "seek"):
+        try:
+            source.seek(0)
+        except (OSError, ValueError):
+            pass
+
+    if hasattr(source, "read") and not isinstance(source, (str, bytes, os.PathLike)):
+        sample = source.read(1)
+        if hasattr(source, "seek"):
+            try:
+                source.seek(0)
+            except (OSError, ValueError):
+                pass
+        if isinstance(sample, str):
+            return pd.read_csv(source), "text-stream"
+
+    encodings = ("utf-8-sig", "utf-8", "cp1252", "latin-1")
+    last_err: Exception | None = None
+    label = (
+        Path(source).name
+        if isinstance(source, (str, os.PathLike))
+        else getattr(source, "name", "upload")
+    )
+
+    for enc in encodings:
+        if hasattr(source, "seek"):
+            try:
+                source.seek(0)
+            except (OSError, ValueError):
+                pass
+        try:
+            df = pd.read_csv(source, encoding=enc)
+            return df, enc
+        except UnicodeDecodeError as exc:
+            last_err = exc
+
+    raise ValueError(
+        f"Unable to decode CSV {label} with encodings {encodings}: {last_err}"
+    )
+
+
 def import_csv_to_sqlite(
     uploaded_file,
     target_db_rel: str,
     table_name_raw: str,
     if_exists: str = "replace",
 ) -> tuple[Path, str, int, int]:
-    df = pd.read_csv(uploaded_file)
+    df = _read_csv_with_encoding_fallback(uploaded_file)[0]
     if df.empty:
         raise ValueError("Uploaded CSV has no rows.")
 
