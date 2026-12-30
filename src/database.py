@@ -43,6 +43,8 @@ def get_engine(db_url: str | None = None, read_only: bool = False) -> Engine:
                 connect_args={"uri": True},
                 future=True,
             )
+    if read_only and engine.dialect.name == "sqlite":
+        enforce_sqlite_read_only(engine)
     return create_engine(resolved, future=True)
 
 

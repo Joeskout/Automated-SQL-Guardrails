@@ -35,15 +35,6 @@ st.title("NL-to-SQL & Automated Excel Insights")
 st.caption("Read-only SQLite guardrails, structured Gemini insights, and executive 4-tab Excel exports.")
 
 
-def sanitize_identifier(raw: str, fallback: str) -> str:
-    cleaned = re.sub(r"[^0-9a-zA-Z_]+", "_", raw.strip().lower()).strip("_")
-    if not cleaned:
-        cleaned = fallback
-    if cleaned[0].isdigit():
-        cleaned = f"t_{cleaned}"
-    return cleaned
-
-
 def _sanitize_columns(columns: list[object]) -> list[str]:
     seen: dict[str, int] = {}
     result: list[str] = []
