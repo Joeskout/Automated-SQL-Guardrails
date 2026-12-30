@@ -218,3 +218,52 @@ def test_generate_and_run_sql_retries_after_unknown_table_guardrail(tmp_path, mo
     assert explanation == "Attempt 2 using orders table"
     assert list(df.columns) == ["region", "amount"]
     assert len(df) <= 5
+
+
+def test_execute_read_only_rejects_unknown_table(tmp_path, monkeypatch):
+    engine = _make_sqlite_engine(tmp_path)
+    monkeypatch.setattr(db_mod, "get_engine", lambda _url=None: engine)
+    if hasattr(nl_mod, "get_engine"):
+        monkeypatch.setattr(nl_mod, "get_engine", lambda _url=None: engine)
+
+    with pytest.raises(ValueError, match="shipments"):
+        db_mod.execute_read_only("SELECT * FROM shipments")
+
+
+def test_generate_and_run_sql_raises_after_exhausted_retries(tmp_path, monkeypatch):
+    engine = _make_sqlite_engine(tmp_path)
+    monkeypatch.setattr(db_mod, "get_engine", lambda _url=None: engine)
+    if hasattr(nl_mod, "get_engine"):
+        monkeypatch.setattr(nl_mod, "get_engine", lambda _url=None: engine)
+
+    monkeypatch.setattr(
+        nl_mod,
+        "get_schema_summary",
+        lambda db_url=None: "orders(id, region, amount)",
+    )
+    monkeypatch.setattr(
+        nl_mod,
+        "_call_gemini_sql",
+        lambda _prompt: nl_mod.SQLResponse(
+            sql="SELECT * FROM shipments",
+            explanation="Always hallucinates shipments",
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="shipments"):
+        nl_mod.generate_and_run_sql("Show shipments", max_rows=5)
+
+
+def test_run_guarded_sql_clamps_group_by_limit(tmp_path, monkeypatch):
+    engine = _make_sqlite_engine(tmp_path)
+    monkeypatch.setattr(db_mod, "get_engine", lambda _url=None: engine)
+    if hasattr(nl_mod, "get_engine"):
+        monkeypatch.setattr(nl_mod, "get_engine", lambda _url=None: engine)
+
+    bounded_sql, df = nl_mod._run_guarded_sql(
+        "SELECT region, SUM(amount) AS total FROM orders GROUP BY region ORDER BY total DESC",
+        max_rows=1,
+    )
+
+    assert "LIMIT 1" in bounded_sql.upper()
+    assert len(df) <= 1

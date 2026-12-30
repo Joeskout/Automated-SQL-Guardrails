@@ -1,3 +1,5 @@
+from sqlalchemy import event
+import sqlite3
 import os
 import random
 from datetime import datetime, timedelta
@@ -178,9 +180,6 @@ def execute_read_only(
 
     _, df = _run_guarded_sql(sql, db_url=db_url, max_rows=max_rows)
     return df
-
-import sqlite3
-from sqlalchemy import event
 
 _SQLITE_ALLOWED_AUTHORIZER_CODES = {
     sqlite3.SQLITE_READ,
