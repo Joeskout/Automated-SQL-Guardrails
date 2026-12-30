@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import re
 
@@ -8,6 +8,11 @@ from openpyxl.chart import BarChart, Reference
 from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+from src.excel_hardening import (
+    format_sql_for_audit,
+    prepare_chart_frame,
+    sanitize_excel_cell,
+)
 
 from src.insights import InsightReport
 
@@ -73,6 +78,10 @@ def _style_banner(ws, title: str, subtitle: str, max_col: int = 4) -> None:
     sub_cell.fill = PatternFill("solid", fgColor=SLATE)
     sub_cell.alignment = Alignment(horizontal="left", vertical="center", indent=1)
     ws.row_dimensions[2].height = 22
+
+
+def _write_safe_cell(ws, row: int, col: int, value) -> None:
+    ws.cell(row=row, column=col, value=sanitize_excel_cell(value))
 
 
 def build_excel_report(
@@ -243,6 +252,12 @@ def build_excel_report(
         num_idx = df.columns.get_loc(num_col) + 1
         max_row = min(len(df) + 1, 16)
 
+        chart_df, _cat_col, _num_cols = prepare_chart_frame(df, max_rows=25)
+
+        if chart_df.empty or not _num_cols:
+
+            _cat_col = None
+
         chart = BarChart()
         chart.type = "col"
         chart.style = 10
@@ -272,10 +287,10 @@ def build_excel_report(
     _style_banner(ws4, "SQL Audit & Transparency Log", "Verified read-only SELECT execution", max_col=2)
 
     audit_rows = [
-        ("Generated At (UTC)", datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")),
+        ("Generated At (UTC)", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")),
         ("User Question", question),
         ("Plain-English Logic", explanation),
-        ("Executed SQL", sql),
+        ("Executed SQL", format_sql_for_audit(sql)[0]),
         ("Rows Returned", f"{len(df):,}"),
     ]
     for r_idx, (label, val) in enumerate(audit_rows, start=4):
