@@ -1,13 +1,15 @@
+import pandas as pd
 import os
 import time
-import re
-
 import sqlparse
+import sqlite3
+from typing import Mapping, Sequence
+from sqlalchemy import text
 from google import genai
 from pandas import DataFrame
 from pydantic import BaseModel, Field
 
-from src.database import execute_read_only, get_schema_summary
+from src.database import get_engine, get_schema_summary
 
 FORBIDDEN_KEYWORDS = {
     "INSERT",
@@ -123,9 +125,138 @@ def generate_and_run_sql(
         parsed = _call_gemini_sql(prompt)
         try:
             safe_sql = validate_select_only(parsed.sql)
-            df = execute_read_only(safe_sql, db_url=db_url, max_rows=max_rows)
+            safe_sql, df = _run_guarded_sql(safe_sql, db_url=db_url, max_rows=max_rows)
             return safe_sql, parsed.explanation, df, attempt
         except Exception as exc:
             last_error = str(exc)
 
     raise RuntimeError(f"NL-to-SQL failed after 1 retry: {last_error}")
+
+
+def _run_guarded_sql(
+    sql: str,
+    *,
+    db_url: str | None = None,
+    max_rows: int = 500,
+) -> tuple[str, pd.DataFrame]:
+    """Validate SELECT-only SQL, check SQLite schema, clamp LIMIT, and run."""
+    validated_sql = validate_select_only(sql)
+    engine = get_engine(db_url) if db_url else get_engine()
+
+    raw_conn = engine.raw_connection()
+    try:
+        driver_conn = getattr(raw_conn, "driver_connection", None)
+        if isinstance(driver_conn, sqlite3.Connection):
+            schema = introspect_sqlite_schema(driver_conn)
+            missing_tables = validate_sql_against_schema(validated_sql, schema)
+            if missing_tables:
+                raise ValueError(
+                    f"Guardrail blocked query: unknown table(s) {', '.join(missing_tables)}"
+                )
+    finally:
+        raw_conn.close()
+
+    bounded_sql = enforce_sql_limit(validated_sql, max_rows=max_rows)
+    bounded_sql = validate_select_only(bounded_sql)
+
+    with engine.connect() as conn:
+        df = pd.read_sql_query(text(bounded_sql), conn)
+
+    return bounded_sql, df
+
+# --- Schema & LIMIT Guardrails ---
+import re
+
+_SQL_KEYWORDS_NOT_TABLES = {
+    "select", "from", "where", "group", "by", "order", "having", "limit",
+    "offset", "union", "all", "distinct", "as", "on", "using", "join",
+    "inner", "left", "right", "full", "cross", "natural", "and", "or",
+    "not", "in", "exists", "case", "when", "then", "else", "end", "with",
+}
+
+
+def enforce_sql_limit(sql: str, max_rows: int = 500) -> str:
+    """Enforce an upper row cap on read SQL without breaking CTEs or semicolons."""
+    if max_rows < 1:
+        raise ValueError("max_rows must be >= 1")
+
+    cleaned = sql.strip()
+    has_semicolon = cleaned.endswith(";")
+    core = cleaned[:-1].rstrip() if has_semicolon else cleaned
+
+    # Match an outer trailing LIMIT <n> (optional OFFSET <m>)
+    limit_match = re.search(
+        r"\blimit\s+(\d+)(\s+offset\s+\d+)?\s*$",
+        core,
+        flags=re.IGNORECASE,
+    )
+    if limit_match:
+        current_limit = int(limit_match.group(1))
+        if current_limit > max_rows:
+            start, end = limit_match.span(1)
+            core = f"{core[:start]}{max_rows}{core[end:]}"
+        return f"{core};" if has_semicolon else core
+
+    # Skip appending LIMIT to scalar aggregate queries with no GROUP BY
+    lowered = core.lower()
+    is_scalar_agg = (
+        re.search(r"\b(count|sum|avg|min|max)\s*\(", lowered) is not None
+        and " group by " not in f" {lowered} "
+    )
+    if is_scalar_agg:
+        return f"{core};" if has_semicolon else core
+
+    core = f"{core} LIMIT {max_rows}"
+    return f"{core};" if has_semicolon else core
+
+
+def introspect_sqlite_schema(conn: sqlite3.Connection) -> dict[str, set[str]]:
+    """Return {table_name_lower: {col_name_lower, ...}} from a live SQLite connection."""
+    cursor = conn.cursor()
+    rows = cursor.execute(
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%'"
+    ).fetchall()
+
+    schema: dict[str, set[str]] = {}
+    for (table_name,) in rows:
+        safe_ident = '"' + str(table_name).replace('"', '""') + '"'
+        cols = cursor.execute(f"PRAGMA table_info({safe_ident})").fetchall()
+        schema[str(table_name).lower()] = {str(col[1]).lower() for col in cols}
+    return schema
+
+
+def _extract_cte_names(sql: str) -> set[str]:
+    """Extract CTE names defined in WITH ... AS (...) clauses."""
+    cte_names: set[str] = set()
+    for match in re.finditer(
+        r"(?:\bwith\b|,)\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*(?:\([^)]*\)\s*)?as\s*\(",
+        sql,
+        flags=re.IGNORECASE,
+    ):
+        name = match.group(1).lower()
+        if name not in _SQL_KEYWORDS_NOT_TABLES:
+            cte_names.add(name)
+    return cte_names
+
+
+def validate_sql_against_schema(
+    sql: str,
+    schema: Mapping[str, Sequence[str] | set[str]],
+) -> list[str]:
+    """Return missing table names referenced in FROM/JOIN clauses (case-insensitive)."""
+    allowed_tables = {k.lower() for k in schema.keys()} | _extract_cte_names(sql)
+    # Strip single-quoted string literals so text values aren't misread as tables
+    sql_no_strings = re.sub(r"'[^']*'", "''", sql)
+
+    referenced: list[str] = []
+    for match in re.finditer(
+        r"\b(?:from|join)\s+([`\"\[]?[a-zA-Z_][a-zA-Z0-9_]*[`\"\]]?)",
+        sql_no_strings,
+        flags=re.IGNORECASE,
+    ):
+        raw = match.group(1).strip('`"[]').lower()
+        if raw in _SQL_KEYWORDS_NOT_TABLES or raw.startswith("sqlite_"):
+            continue
+        if raw not in allowed_tables and raw not in referenced:
+            referenced.append(raw)
+    return referenced

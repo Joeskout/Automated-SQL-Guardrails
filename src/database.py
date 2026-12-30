@@ -168,12 +168,16 @@ def get_schema_summary(db_url: str | None = None) -> str:
     return SCHEMA_PATH.read_text(encoding="utf-8")
 
 
-def execute_read_only(sql: str, db_url: str | None = None, max_rows: int = 500) -> pd.DataFrame:
-    engine = get_engine(db_url, read_only=True)
-    with engine.connect() as conn:
-        df = pd.read_sql_query(text(sql), conn)
-    return df.head(max_rows)
+def execute_read_only(
+    sql: str,
+    db_url: str | None = None,
+    max_rows: int = 500,
+) -> pd.DataFrame:
+    """Execute a read-only SQL query through the shared NL-to-SQL guardrails."""
+    from src.nl_to_sql import _run_guarded_sql
 
+    _, df = _run_guarded_sql(sql, db_url=db_url, max_rows=max_rows)
+    return df
 
 import sqlite3
 from sqlalchemy import event

@@ -11,6 +11,5 @@ outputs/*.xlsx
 __pycache__/
 *.py[cod]
 .pytest_cache/
-outputs/*.xlsx
 outputs/question_cache.json
 :memory:
