@@ -215,3 +215,39 @@ if st.button("Run Analysis", type="primary", disabled=not question.strip()):
         file_name=Path(report_path).name,
         mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
+
+
+import sqlite3
+from sqlalchemy.exc import SQLAlchemyError
+
+
+def format_query_error(exc: Exception) -> tuple[str, str]:
+    raw = str(exc)
+    lower = raw.lower()
+
+    if "not authorized" in lower or "authorizer" in lower:
+        return (
+            "Query blocked by read-only database policy. Only SELECT queries against allowed tables are permitted.",
+            raw,
+        )
+    if "no such table" in lower:
+        return (
+            "Table not found in the active SQLite database. Check the sidebar database/table selection or re-import the CSV.",
+            raw,
+        )
+    if "no such column" in lower:
+        return (
+            "Referenced column does not exist in this table. Try regenerating sample questions to match the current schema.",
+            raw,
+        )
+    if "readonly" in lower or "read-only" in lower:
+        return (
+            "Write operation rejected because the query engine is running in read-only mode.",
+            raw,
+        )
+    if isinstance(exc, (sqlite3.Error, SQLAlchemyError)):
+        return (
+            "SQLite could not execute the generated query. Review the SQL Audit tab or try rephrasing your question.",
+            raw,
+        )
+    return ("Unexpected error while running the query.", raw)

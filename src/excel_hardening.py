@@ -6,7 +6,6 @@ import pandas as pd
 
 _FORMULA_PREFIX_RE = re.compile(r"^[\s\u0000-\u001f]*[=+\-@\t\r]")
 
-
 def sanitize_excel_cell(value: Any) -> Any:
     """Prevent spreadsheet formula injection while preserving numbers and Nones."""
     if value is None:
@@ -20,7 +19,6 @@ def sanitize_excel_cell(value: Any) -> Any:
     if _FORMULA_PREFIX_RE.match(text):
         return "'" + text
     return text
-
 
 def format_sql_for_audit(sql: str, max_chars: int = 15000) -> tuple[str, int]:
     """Normalize SQL formatting and return (text, estimated_row_height)."""
@@ -36,7 +34,6 @@ def format_sql_for_audit(sql: str, max_chars: int = 15000) -> tuple[str, int]:
 
     row_height = min(420, max(28, wrapped_lines * 15 + 12))
     return cleaned, row_height
-
 
 def prepare_chart_frame(df: pd.DataFrame, max_rows: int = 25) -> tuple[pd.DataFrame, str | None, list[str]]:
     """Return a safe (chart_df, category_col, numeric_cols) tuple for OpenPyXL."""
@@ -72,3 +69,32 @@ def prepare_chart_frame(df: pd.DataFrame, max_rows: int = 25) -> tuple[pd.DataFr
         return pd.DataFrame(), None, []
 
     return chart_df, category_col, plotted_numeric
+
+import re
+
+
+import re
+
+_INVALID_SHEET_CHARS = re.compile(r"[:\\/?*\[\]]")
+
+
+def sanitize_excel_sheet_name(
+    name: str,
+    existing_names: set[str] | list[str] | None = None,
+    fallback: str = "Sheet",
+) -> str:
+    cleaned = _INVALID_SHEET_CHARS.sub(" ", str(name or ""))
+    cleaned = " ".join(cleaned.split()).strip("'")
+    base = cleaned[:31].strip().strip("'") or fallback[:31]
+
+    taken = set(existing_names or ())
+    if base not in taken:
+        return base
+
+    candidate = base
+    counter = 2
+    while candidate in taken:
+        suffix = f"_{counter}"
+        candidate = f"{base[: 31 - len(suffix)]}{suffix}"
+        counter += 1
+    return candidate

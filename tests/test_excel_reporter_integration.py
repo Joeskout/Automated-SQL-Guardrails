@@ -49,3 +49,24 @@ def test_build_excel_report_four_tabs_empty_and_formula_safe(tmp_path):
     ]
     assert "=EVIL" not in all_values
     assert "=SUM(1,1) summary check" not in all_values
+
+
+def test_sanitize_excel_sheet_name_length_chars_and_collisions():
+    from src.excel_hardening import sanitize_excel_sheet_name
+
+    # Strips Excel-forbidden characters (\ / ? * : [ ]) and enforces the 31-char limit
+    dirty = "Q1/Q2: Sales*Report? [Final]\\v1"
+    cleaned = sanitize_excel_sheet_name(dirty)
+    assert len(cleaned) <= 31
+    for bad_char in [":", "\\", "/", "?", "*", "[", "]"]:
+        assert bad_char not in cleaned
+
+    # Deduplicates collisions while keeping names within 31 characters
+    existing = {"Executive Summary", "Query Data", "Query Data_2"}
+    deduped = sanitize_excel_sheet_name("Query Data", existing_names=existing)
+    assert deduped == "Query Data_3"
+    assert len(deduped) <= 31
+
+    # Falls back cleanly on empty or punctuation-only names
+    assert sanitize_excel_sheet_name("   ", fallback="Fallback") == "Fallback"
+    assert sanitize_excel_sheet_name(":::///???", fallback="Fallback") == "Fallback"
