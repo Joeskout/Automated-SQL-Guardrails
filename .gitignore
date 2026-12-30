@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+data/*.db
+outputs/*.xlsx
+
+# Local secrets, virtualenvs, caches, and generated exports
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+outputs/*.xlsx
+outputs/question_cache.json
+:memory:
