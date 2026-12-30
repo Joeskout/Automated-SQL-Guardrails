@@ -13,3 +13,10 @@ __pycache__/
 .pytest_cache/
 outputs/question_cache.json
 :memory:
+
+# Query telemetry, caches, and generated artifacts
+outputs/query_audit.jsonl
+outputs/question_cache.json
+outputs/*.xlsx
+.pytest_cache/
+.coverage
