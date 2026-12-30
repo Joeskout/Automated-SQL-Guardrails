@@ -54,16 +54,24 @@ if not db_files:
 
 if "selected_question" not in st.session_state:
     st.session_state.selected_question = ""
+pending_db = st.session_state.pop("_pending_active_db", None)
+if pending_db and pending_db in db_files:
+    st.session_state["active_db"] = pending_db
 if "active_db" in st.session_state and st.session_state.active_db not in db_files:
     del st.session_state["active_db"]
 
 with st.sidebar:
     st.header("Database & Controls")
+    default_db_index = (
+        db_files.index(st.session_state["active_db"])
+        if st.session_state.get("active_db") in db_files
+        else 0
+    )
     selected_db = st.selectbox(
         "SQLite Database",
         db_files,
         key="active_db",
-        index=0,
+        index=default_db_index,
     )
     db_url = f"sqlite:///{PROJECT_ROOT / selected_db}"
     max_rows = st.slider("Max rows", min_value=25, max_value=1000, value=250, step=25)
@@ -98,7 +106,7 @@ with st.sidebar:
                     table_name_raw=table_name_input,
                     if_exists=if_exists_mode,
                 )
-                st.session_state.active_db = str(saved_path.relative_to(PROJECT_ROOT))
+                st.session_state["_pending_active_db"] = str(saved_path.relative_to(PROJECT_ROOT))
                 st.session_state.selected_question = f"Row count and top 10 records in {saved_table}"
                 st.success(f"Imported {row_count} rows × {col_count} cols into `{saved_table}`.")
                 st.rerun()
