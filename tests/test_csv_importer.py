@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-import src.csv_importer as csv_importer
+from src import csv_importer
 from src.csv_importer import import_csv_to_sqlite, sanitize_columns, sanitize_identifier
 
 

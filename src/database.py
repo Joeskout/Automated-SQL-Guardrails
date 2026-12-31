@@ -1,12 +1,11 @@
-from sqlalchemy import event
-import sqlite3
 import os
 import random
+import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -40,14 +39,18 @@ def get_engine(db_url: str | None = None, read_only: bool = False) -> Engine:
     if read_only:
         db_path = _sqlite_file_path(resolved)
         if db_path is not None:
-            return create_engine(
+            engine = create_engine(
                 f"sqlite:///file:{db_path}?mode=ro&uri=true",
                 connect_args={"uri": True},
                 future=True,
             )
+            if engine.dialect.name == "sqlite":
+                enforce_sqlite_read_only(engine)
+            return engine
+    engine = create_engine(resolved, future=True)
     if read_only and engine.dialect.name == "sqlite":
         enforce_sqlite_read_only(engine)
-    return create_engine(resolved, future=True)
+    return engine
 
 
 def init_db(db_url: str | None = None, seed: bool = True) -> Path:

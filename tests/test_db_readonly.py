@@ -19,13 +19,11 @@ def test_sqlite_authorizer_allows_select_and_blocks_writes(tmp_path):
         rows = conn.execute(text("SELECT COUNT(*) FROM items")).scalar()
         assert rows == 2
 
-    with pytest.raises(Exception):
-        with reader.begin() as conn:
-            conn.execute(text("INSERT INTO items (name) VALUES ('gamma')"))
+    with pytest.raises(Exception), reader.begin() as conn:
+        conn.execute(text("INSERT INTO items (name) VALUES ('gamma')"))
 
-    with pytest.raises(Exception):
-        with reader.begin() as conn:
-            conn.execute(text("DROP TABLE items"))
+    with pytest.raises(Exception), reader.begin() as conn:
+        conn.execute(text("DROP TABLE items"))
 
 
 def test_sqlite_authorizer_blocks_attach_database(tmp_path):
@@ -38,9 +36,8 @@ def test_sqlite_authorizer_blocks_attach_database(tmp_path):
     reader = create_engine(f"sqlite:///{db_path}")
     enforce_sqlite_read_only(reader)
 
-    with pytest.raises(Exception):
-        with reader.connect() as conn:
-            conn.execute(text(f"ATTACH DATABASE '{other_path}' AS other_db"))
+    with pytest.raises(Exception), reader.connect() as conn:
+        conn.execute(text(f"ATTACH DATABASE '{other_path}' AS other_db"))
 
 
 def test_sqlite_authorizer_denies_pragma_table_info(tmp_path):
@@ -54,6 +51,5 @@ def test_sqlite_authorizer_denies_pragma_table_info(tmp_path):
     enforce_sqlite_read_only(reader)
 
     # Current authorizer denies SQLITE_PRAGMA, so PRAGMA table_info raises.
-    with pytest.raises(Exception):
-        with reader.connect() as conn:
-            conn.execute(text("PRAGMA table_info('items')")).fetchall()
+    with pytest.raises(Exception), reader.connect() as conn:
+        conn.execute(text("PRAGMA table_info('items')")).fetchall()

@@ -1,6 +1,6 @@
-from datetime import datetime, timezone
-from pathlib import Path
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 
 import pandas as pd
 from openpyxl import Workbook
@@ -8,12 +8,12 @@ from openpyxl.chart import BarChart, Reference
 from openpyxl.formatting.rule import DataBarRule
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
+
 from src.excel_hardening import (
     format_sql_for_audit,
     prepare_chart_frame,
     sanitize_excel_cell,
 )
-
 from src.insights import InsightReport
 
 # Palette
@@ -287,7 +287,7 @@ def build_excel_report(
     _style_banner(ws4, "SQL Audit & Transparency Log", "Verified read-only SELECT execution", max_col=2)
 
     audit_rows = [
-        ("Generated At (UTC)", datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")),
+        ("Generated At (UTC)", datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S")),
         ("User Question", question),
         ("Plain-English Logic", explanation),
         ("Executed SQL", format_sql_for_audit(sql)[0]),

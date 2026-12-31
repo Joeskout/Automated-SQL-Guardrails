@@ -4,7 +4,7 @@ import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -75,7 +75,7 @@ class QueryAuditLogger:
     ) -> AuditEntry:
         error_category = None if status == "ok" else classify_error(error)
         entry = AuditEntry(
-            timestamp=datetime.now(timezone.utc).isoformat(),
+            timestamp=datetime.now(UTC).isoformat(),
             question_hash=_hash_text(question),
             sql_fingerprint=fingerprint_sql(sql),
             status=status,

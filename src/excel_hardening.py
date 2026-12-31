@@ -72,9 +72,6 @@ def prepare_chart_frame(df: pd.DataFrame, max_rows: int = 25) -> tuple[pd.DataFr
 
 import re
 
-
-import re
-
 _INVALID_SHEET_CHARS = re.compile(r"[:\\/?*\[\]]")
 
 

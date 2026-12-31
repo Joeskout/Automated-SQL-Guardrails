@@ -2,7 +2,11 @@ import math
 
 import pandas as pd
 
-from src.excel_hardening import format_sql_for_audit, prepare_chart_frame, sanitize_excel_cell
+from src.excel_hardening import (
+    format_sql_for_audit,
+    prepare_chart_frame,
+    sanitize_excel_cell,
+)
 
 
 def test_sanitize_excel_cell_blocks_formula_prefixes_and_non_finite_floats():

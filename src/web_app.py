@@ -1,19 +1,18 @@
 import os
 import random
-import re
+import sqlite3
 import sys
 from pathlib import Path
-import sqlite3
+
 from sqlalchemy.exc import SQLAlchemyError
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-import pandas as pd
 import streamlit as st
 from dotenv import load_dotenv
 
 from src.csv_importer import import_csv_to_sqlite, sanitize_identifier
-from src.database import PROJECT_ROOT, get_engine, init_db
+from src.database import PROJECT_ROOT, init_db
 from src.excel_reporter import build_excel_report
 from src.insights import generate_insights
 from src.nl_to_sql import generate_and_run_sql
@@ -24,6 +23,16 @@ from src.question_generator import (
     load_cached_questions,
     schema_fingerprint,
 )
+
+
+def format_query_error(exc: Exception) -> tuple[str, str]:
+    raw = str(exc)
+    lower = raw.lower()
+    if any(k in lower for k in ('read-only', 'authorizer', 'not authorized')):
+        return ('Query blocked by read-only database guardrails.', raw)
+    if 'no such table' in lower or 'no such column' in lower:
+        return ('Query referenced a table or column that does not exist in this schema.', raw)
+    return ('Unable to complete that query safely.', raw)
 
 load_dotenv()
 

@@ -1,13 +1,14 @@
-import pandas as pd
 import os
-import time
-import sqlparse
 import sqlite3
-from typing import Mapping, Sequence
-from sqlalchemy import text
+import time
+from collections.abc import Mapping, Sequence
+
+import pandas as pd
+import sqlparse
 from google import genai
 from pandas import DataFrame
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 
 from src.database import get_engine, get_schema_summary
 

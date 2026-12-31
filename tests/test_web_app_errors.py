@@ -1,4 +1,5 @@
 import sqlite3
+
 from sqlalchemy.exc import SQLAlchemyError
 
 from src.web_app import format_query_error
