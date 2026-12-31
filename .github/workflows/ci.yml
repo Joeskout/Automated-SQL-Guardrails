@@ -27,7 +27,8 @@ jobs:
           git status --short
           test -z "$(git ls-files | grep -F ':memory:')"
 
-      - name: Lint and test
-        run: |
-          ruff check --select E,F,I,UP --ignore E501,E402 src tests
-          pytest -q
+      - name: Lint (ruff)
+        run: ruff check --select E,F,I,UP --ignore E501,E402 src tests
+
+      - name: Test (pytest)
+        run: pytest -q
